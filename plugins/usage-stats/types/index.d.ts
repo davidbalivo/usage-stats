@@ -45,8 +45,12 @@ export type View = {
   error?: string
 }
 
-/** What the hooks module hands the icon beside the prompt: whether to draw it as text, where cells are whole. */
-export type ChipProps = { isText: boolean }
+/**
+ * What the hooks module hands the icon beside the prompt: whether to draw it as
+ * text, where cells are whole, and the hover square's width in pixels (20 if
+ * absent), narrower in a short gutter.
+ */
+export type ChipProps = { isText: boolean; squarePx?: number }
 
 declare module 'claude-code' {
   interface PluginState {

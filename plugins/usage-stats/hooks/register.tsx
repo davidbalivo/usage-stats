@@ -136,9 +136,29 @@ const OPEN = 'open'
  * The terminal draws text and rounds to whole cells.
  */
 type ChipPlace = { columns: number; rows: number; left: number; bottom: number; reach: number }
-const CHIP_PLACE: Record<'terminal' | 'desktop', ChipPlace> = {
-  terminal: { columns: 5, rows: 3, left: -2.2, bottom: -0.6, reach: 2.8 },
-  desktop: { columns: 4, rows: 2, left: -0.9, bottom: -0.13, reach: 2.5 },
+const TERMINAL_PLACE: ChipPlace = { columns: 5, rows: 3, left: -2.2, bottom: -0.6, reach: 2.8 }
+
+/**
+ * The desktop places the icon by its hover square: the square starts a pixel
+ * past the cut under the box (`SQUARE_START` columns from the prompt's right
+ * edge) and is 20 px wide, or narrower where the gutter is short (a narrow
+ * window), down to 14 px around the 10 px of bars. Shorter still, the icon is
+ * left out. The region, 4 columns by 2 rows, is centred on the square.
+ */
+const DESKTOP_COLUMNS = 4
+const DESKTOP_ROWS = 2
+const DESKTOP_BOTTOM = -0.13
+const SQUARE_START = -0.15
+const COL_PX = 8
+const SQUARE_PX = 20
+const MIN_SQUARE_PX = 14
+
+/** Where the desktop draws the icon in a gutter of `maxColumns`, or undefined where it does not fit. */
+export const desktopPlace = (maxColumns: number): (ChipPlace & { squarePx: number }) | undefined => {
+  const squarePx = Math.min(SQUARE_PX, Math.floor((maxColumns - SQUARE_START) * COL_PX))
+  if (squarePx < MIN_SQUARE_PX) return undefined
+  const left = SQUARE_START + squarePx / COL_PX / 2 - DESKTOP_COLUMNS / 2
+  return { columns: DESKTOP_COLUMNS, rows: DESKTOP_ROWS, left, bottom: DESKTOP_BOTTOM, reach: 0, squarePx }
 }
 
 // ---------------------------------------------------------------------------
@@ -411,13 +431,14 @@ export const register: Register = on => {
   // Where the gutter or the float's reach is too short, the icon is left out.
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
     if (e.surface !== 'terminal' && e.surface !== 'desktop') return next(e)
-    const place = CHIP_PLACE[e.surface]
     // The gutter's columns, counted from the prompt's right edge.
-    if (e.props.maxColumns < place.reach) return next(e)
+    const desktop = e.surface === 'desktop' ? desktopPlace(e.props.maxColumns) : undefined
+    const place = e.surface === 'desktop' ? desktop : TERMINAL_PLACE
+    if (!place || e.props.maxColumns < place.reach) return next(e)
     // Columns from the pane's right edge to the region's left.
     if (e.props.floatColumns < e.props.maxColumns - place.left) return next(e)
     const { Box, Client } = $.ui.resolve(e)
-    const props: ChipProps = { isText: e.surface === 'terminal' }
+    const props: ChipProps = desktop ? { isText: false, squarePx: desktop.squarePx } : { isText: true }
     return (
       <Box width={0}>
         <Box position="absolute" left={place.left} bottom={place.bottom} width={place.columns} height={place.rows}>

@@ -24,9 +24,11 @@ const BARS_HEIGHT_PX = Math.max(...BAR_HEIGHTS_PX)
 
 /**
  * The hover square, centred on the region's centre, a faint grey over light or
- * dark themes. A Box with a border draws at least 24 px on the desktop, too big
- * here, so the square is plain fills: one strip per pixel row in each rounded
- * corner, one for the rest, none overlapping (the fill is translucent).
+ * dark themes: 20 px, or as wide as the hooks module says in a short gutter,
+ * never shorter than the bars and 2 px above and below. A Box with a border
+ * draws at least 24 px on the desktop, too big here, so the square is plain
+ * fills: one strip per pixel row in each rounded corner, one for the rest, none
+ * overlapping (the fill is translucent).
  */
 const SQUARE_PX = 20
 const RADIUS_PX = 4
@@ -34,18 +36,18 @@ const HOVER_FILL = '#80808033'
 
 type Strip = { top: number; height: number; inset: number }
 
-/** The square's strips, top to bottom, in pixels from its top-left corner. */
-const STRIPS: readonly Strip[] = (() => {
+/** A rounded square's strips, top to bottom, in pixels from its top-left corner. */
+const stripsOf = (height: number): Strip[] => {
   const corner: Strip[] = []
   for (let i = 0; i < RADIUS_PX; i++) {
     const dy = RADIUS_PX - i - 0.5
     const inset = Math.round((RADIUS_PX - Math.sqrt(RADIUS_PX ** 2 - dy ** 2)) * 2) / 2
     if (inset > 0) corner.push({ top: i, height: 1, inset })
   }
-  const body = { top: corner.length, height: SQUARE_PX - 2 * corner.length, inset: 0 }
-  const foot = corner.map(s => ({ ...s, top: SQUARE_PX - 1 - s.top })).reverse()
+  const body = { top: corner.length, height: height - 2 * corner.length, inset: 0 }
+  const foot = corner.map(s => ({ ...s, top: height - 1 - s.top })).reverse()
   return [...corner, body, ...foot]
-})()
+}
 
 type ChipState = { isHover: boolean }
 
@@ -57,13 +59,15 @@ const Chip: ClientModule<ChipProps, ChipState> = (props, surface) => {
   const isHover = surface.state?.isHover ?? false
   const centerX = (surface.columns / 2) * COL_PX
   const centerY = (surface.rows / 2) * ROW_PX
-  const squareLeft = centerX - SQUARE_PX / 2
-  const squareTop = centerY - SQUARE_PX / 2
+  const squareWidth = props.squarePx ?? SQUARE_PX
+  const squareHeight = Math.max(squareWidth, BARS_HEIGHT_PX + 4)
+  const squareLeft = centerX - squareWidth / 2
+  const squareTop = centerY - squareHeight / 2
   const isOnSquare = (p: { x: number; y: number; fine?: { x: number; y: number } }): boolean => {
     if (p.fine === undefined) return true
     const x = p.fine.x * COL_PX - squareLeft
     const y = p.fine.y * ROW_PX - squareTop
-    return x >= 0 && x < SQUARE_PX && y >= 0 && y < SQUARE_PX
+    return x >= 0 && x < squareWidth && y >= 0 && y < squareHeight
   }
   surface.onPointer(p => {
     if (p.type === 'leave') {
@@ -82,13 +86,13 @@ const Chip: ClientModule<ChipProps, ChipState> = (props, surface) => {
   return (
     <Box width="100%" height="100%">
       {isHover
-        ? STRIPS.map(s => (
+        ? stripsOf(squareHeight).map(s => (
             <Box
               key={`s${s.top}`}
               position="absolute"
               left={(squareLeft + s.inset) / COL_PX}
               top={(squareTop + s.top) / ROW_PX}
-              width={(SQUARE_PX - 2 * s.inset) / COL_PX}
+              width={(squareWidth - 2 * s.inset) / COL_PX}
               height={s.height / ROW_PX}
               backgroundColor={HOVER_FILL}
             />

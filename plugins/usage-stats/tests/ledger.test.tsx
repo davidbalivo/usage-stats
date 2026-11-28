@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { clockFor, daysOf, emptyLedger, foldRecords, keepSeen, ledgerOf, mergeRec, newlineIn, parseLine, projectOf, seenOf, viewOf } from '../hooks/ledger'
 import type { Rec } from '../hooks/ledger'
-import { sidePadding, totalsSvg } from '../hooks/register'
+import { desktopPlace, sidePadding, totalsSvg } from '../hooks/register'
 
 const line = (o: { id?: string; req?: string; out?: number; model?: string; ts?: string; cwd?: string; session?: string }): string =>
   JSON.stringify({
@@ -181,15 +181,24 @@ test('the icon lights on hover, and a press toggles the pane', async ($, on) => 
   expect(closed).toBe(1)
 })
 
-test('in a narrow window the icon is left out, never moved above the message box', async $ => {
-  for (const surface of ['terminal', 'desktop'] as const) {
-    const ui = await $.ui.mount({ ...CHIP, props: { ...CHIP.props, maxColumns: 2 }, surface })
-    expect(await ui.find({ type: 'Client' })).toBeUndefined()
-    await ui.unmount()
+test('in a narrow window the desktop icon narrows its square, and is left out only below 14 px', async $ => {
+  expect(desktopPlace(10)?.squarePx).toBe(20)
+  expect(Math.abs((desktopPlace(10)?.left ?? 0) + 0.9) < 1e-9).toBe(true)
+  expect(desktopPlace(2)?.squarePx).toBe(17)
+  expect(desktopPlace(1.5)).toBeUndefined()
+  // The square keeps starting just past the cut under the message box.
+  for (const cols of [10, 2]) {
+    const p = desktopPlace(cols)
+    if (p) expect(Math.abs(p.left + p.columns / 2 - p.squarePx / 16 + 0.15) < 1e-9).toBe(true)
   }
-  const ui = await $.ui.mount({ ...CHIP, props: { ...CHIP.props, maxColumns: 3 }, surface: 'desktop' })
+  const ui = await $.ui.mount({ ...CHIP, props: { ...CHIP.props, maxColumns: 2 }, surface: 'desktop' })
   expect(await ui.find({ type: 'Client' })).toBeDefined()
   await ui.unmount()
+  for (const [surface, maxColumns] of [['desktop', 1.5], ['terminal', 2]] as const) {
+    const narrow = await $.ui.mount({ ...CHIP, props: { ...CHIP.props, maxColumns }, surface })
+    expect(await narrow.find({ type: 'Client' })).toBeUndefined()
+    await narrow.unmount()
+  }
 })
 
 test('the icon is left out where there is no room to float', async $ => {
