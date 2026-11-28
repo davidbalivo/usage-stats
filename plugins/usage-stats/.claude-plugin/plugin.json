@@ -1,0 +1,12 @@
+{
+  "name": "usage-stats",
+  "version": "0.1.22",
+  "description": "Estimated Claude Code spend from this machine's transcripts: today and this month above the prompt, and a Usage pane with daily tokens, totals, cache savings and a breakdown by model, day or project.",
+  "author": {
+    "name": "davidbalivo",
+    "url": "https://github.com/davidbalivo"
+  },
+  "types": "./types/index.d.ts",
+  "homepage": "https://github.com/davidbalivo/usage-stats",
+  "repository": "https://github.com/davidbalivo/usage-stats"
+}
