@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { clockFor, daysOf, emptyLedger, foldRecords, keepSeen, ledgerOf, mergeRec, newlineIn, parseLine, projectOf, seenOf, viewOf } from '../hooks/ledger'
 import type { Rec } from '../hooks/ledger'
-import { sidePadding } from '../hooks/register'
+import { sidePadding, totalsSvg } from '../hooks/register'
 
 const line = (o: { id?: string; req?: string; out?: number; model?: string; ts?: string; cwd?: string; session?: string }): string =>
   JSON.stringify({
@@ -230,4 +230,16 @@ test('the side padding grows with the pane, within its bounds', () => {
   expect(sidePadding(120)).toBe(13)
   expect(sidePadding(160)).toBe(22)
   expect(sidePadding(400)).toBe(40)
+})
+
+test('the totals share their columns from row to row, edge to edge', () => {
+  const t = { cost: 1, input: 108_000, output: 48_600_000, cacheRead: 7_840_000_000, cacheWrite: 239_000_000, requests: 1, sessions: 1, savings: 36_200.85 }
+  for (const [W, cols] of [[500, 3], [300, 2]] as const) {
+    // Each cell is a label and a value at one x; the title comes first.
+    const xs = [...totalsSvg(W, t).matchAll(/<text [^>]*x="([\d.]+)"/g)].map(m => Number(m[1])).slice(1)
+    const lefts = xs.filter((_, i) => i % 2 === 0)
+    for (let i = cols; i < lefts.length; i++) expect(lefts[i]).toBe(lefts[i % cols])
+    expect(lefts[0]).toBe(0)
+    expect(new Set(lefts).size).toBe(cols)
+  }
 })

@@ -285,8 +285,9 @@ const textWidth = (s: string, size: number, em: number): number => s.length * si
 
 /**
  * The totals in one row (or 3 or 2 to a row where narrow), spread over the
- * whole width: the first starts at the left edge, the last ends at the right,
- * with equal room between them.
+ * whole width as a grid: each column as wide as its widest cell, every row
+ * sharing the columns' left edges, the first column at the left edge, the last
+ * ending at the right, with equal room between them.
  */
 export const totalsSvg = (W: number, t: Totals): string => {
   const cells: [string, string][] = [
@@ -302,18 +303,19 @@ export const totalsSvg = (W: number, t: Totals): string => {
   const top = 34
   const rows: [string, string][][] = []
   for (let i = 0; i < cells.length; i += cols) rows.push(cells.slice(i, i + cols))
+  const widths = Array.from({ length: cols }, (_, j) =>
+    Math.max(0, ...rows.map(row => row[j]).map(c => (c ? Math.max(textWidth(c[0], 12, 0.56), textWidth(c[1], 21, 0.62)) : 0))),
+  )
+  const room = Math.max(0, W - widths.reduce((a, b) => a + b, 0))
+  const gap = cols > 1 ? room / (cols - 1) : 0
+  const lefts = widths.map((_, j) => widths.slice(0, j).reduce((a, b) => a + b, 0) + j * gap)
   const body = rows
     .map((row, r) => {
-      const widths = row.map(([label, value]) => Math.max(textWidth(label, 12, 0.56), textWidth(value, 21, 0.62)))
-      const room = Math.max(0, W - widths.reduce((a, b) => a + b, 0))
-      const gap = row.length > 1 ? room / (row.length - 1) : 0
       const y = top + r * rowH
-      let x = 0
       return row
-        .map(([label, value], i) => {
-          const cell = text(x, y + 14, 12, 'm', label) + text(x, y + 40, 21, 't', value, SEMI)
-          x += (widths[i] ?? 0) + gap
-          return cell
+        .map(([label, value], j) => {
+          const x = lefts[j] ?? 0
+          return text(x, y + 14, 12, 'm', label) + text(x, y + 40, 21, 't', value, SEMI)
         })
         .join('')
     })
