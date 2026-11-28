@@ -159,11 +159,20 @@ test('the icon lights on hover, and a press toggles the pane', async ($, on) => 
     const before = await boxes()
     // The first move lights it, as an enter does; a leave puts it out.
     await ui.pointer({ type: 'move', x: 1, y: 1 })
-    if (surface === 'desktop') expect(await boxes()).toBe(before + 1)
+    if (surface === 'desktop') expect(await boxes()).toBeGreaterThan(before)
     await ui.pointer({ type: 'leave', x: 1, y: 1 })
     expect(await boxes()).toBe(before)
+    if (surface === 'desktop') {
+      // Where the desktop reports the pointer within a cell, only the square counts.
+      await ui.pointer({ type: 'move', x: 0, y: 0, fine: { x: 0.1, y: 0.1 } })
+      expect(await boxes()).toBe(before)
+      await ui.pointer({ type: 'down', x: 0, y: 0, button: 'left', fine: { x: 0.1, y: 0.1 } })
+      await ui.pointer({ type: 'move', x: 2, y: 1, fine: { x: 2.5, y: 1.5 } })
+      expect(await boxes()).toBeGreaterThan(before)
+      await ui.pointer({ type: 'leave', x: 2, y: 1 })
+    }
     await ui.pointer({ type: 'enter', x: 1, y: 1 })
-    if (surface === 'desktop') expect(await boxes()).toBe(before + 1)
+    if (surface === 'desktop') expect(await boxes()).toBeGreaterThan(before)
     await ui.pointer({ type: 'down', x: 1, y: 1, button: 'right' })
     await ui.pointer({ type: 'down', x: 1, y: 1, button: 'left' })
     await ui.unmount()

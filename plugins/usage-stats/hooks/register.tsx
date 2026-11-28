@@ -119,29 +119,25 @@ const CHIP = 'chip'
 const OPEN = 'open'
 
 /**
- * The icon's region, in cells: 5 columns by 3 rows, the whole of it pressable.
- * It sits in the row under the prompt, as far left as it can: the desktop cuts
- * a float everywhere under the message box's width, so the hover square starts
- * just past the box's right edge (about 1.4 columns left of the prompt's right
- * edge, where floats count from). Measured on the desktop app.
+ * The icon's region, in cells, counted from the prompt's right edge (where
+ * floats count from) and the foot of the row under the prompt (negative below
+ * it). hooks/chip.tsx centres the bars and the hover square in it.
+ *
+ * - `left`, `bottom`: beside the message box, the square's middle level with
+ *   Claude Code's context ring in that row, and its left edge a few pixels past
+ *   the box's right edge (1.25 columns left of the prompt's), as the desktop
+ *   cuts a float everywhere under the box's width.
+ * - `aboveLeft`, `aboveBottom`: where the gutter is too narrow (a narrow
+ *   window), just above the message box, the square ending at its right edge.
+ *
+ * Desktop values measured on the desktop app (a column is 8 px, a row 15.25).
+ * The terminal draws text and rounds to whole cells.
  */
-const CHIP_LEFT = -2.2
-const CHIP_COLUMNS = 5
-const CHIP_ROWS = 3
-/**
- * Rows from the foot of the row under the prompt to the region's bottom,
- * negative below it, so the bars' middle sits level with Claude Code's
- * context ring in that row. Measured on the desktop app (a row is about 15 px
- * there); the terminal rounds it to whole rows.
- */
-const CHIP_BOTTOM = -0.6
-/**
- * Where the gutter beside the box is too narrow for the region (a narrow
- * window), the icon sits just above the message box instead, its hover square
- * ending at the box's right edge.
- */
-const CHIP_ABOVE_LEFT = -5.7
-const CHIP_ABOVE_BOTTOM = 0.2
+type ChipPlace = { columns: number; rows: number; left: number; bottom: number; aboveLeft: number; aboveBottom: number }
+const CHIP_PLACE: Record<'terminal' | 'desktop', ChipPlace> = {
+  terminal: { columns: 5, rows: 3, left: -2.2, bottom: -0.6, aboveLeft: -5.7, aboveBottom: 0.2 },
+  desktop: { columns: 4, rows: 2, left: -1.62, bottom: -0.26, aboveLeft: -4.5, aboveBottom: 0.4 },
+}
 
 // ---------------------------------------------------------------------------
 // Drawing for desktop: SVG sections in the app's light or dark colors.
@@ -410,21 +406,22 @@ export const register: Register = on => {
   // A cell of width 0 takes no room; its float counts from the prompt's right edge.
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
     if (e.surface !== 'terminal' && e.surface !== 'desktop') return next(e)
-    if (e.props.floatColumns < CHIP_COLUMNS - CHIP_ABOVE_LEFT) return next(e)
+    const place = CHIP_PLACE[e.surface]
+    if (e.props.floatColumns < place.columns - place.aboveLeft) return next(e)
     const { Box, Client } = $.ui.resolve(e)
     const props: ChipProps = { isText: e.surface === 'terminal' }
     const chip = <Client key={CHIP} module="./chip.tsx" props={props} width="100%" height="100%" />
     // The gutter's columns, counted from the prompt's right edge.
-    const isBeside = e.props.maxColumns >= CHIP_LEFT + CHIP_COLUMNS
-    if (!isBeside && e.props.floatRows < CHIP_ROWS) return next(e)
+    const isBeside = e.props.maxColumns >= place.left + place.columns
+    if (!isBeside && e.props.floatRows < place.rows) return next(e)
     return (
       <Box width={0}>
         {isBeside ? (
-          <Box position="absolute" left={CHIP_LEFT} bottom={CHIP_BOTTOM} width={CHIP_COLUMNS} height={CHIP_ROWS}>
+          <Box position="absolute" left={place.left} bottom={place.bottom} width={place.columns} height={place.rows}>
             {chip}
           </Box>
         ) : (
-          <Box position="absolute" anchor="above" left={CHIP_ABOVE_LEFT} bottom={CHIP_ABOVE_BOTTOM} width={CHIP_COLUMNS} height={CHIP_ROWS}>
+          <Box position="absolute" anchor="above" left={place.aboveLeft} bottom={place.aboveBottom} width={place.columns} height={place.rows}>
             {chip}
           </Box>
         )}

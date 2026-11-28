@@ -6,67 +6,102 @@ import type { ChipProps } from '../types'
 const OPEN = 'open'
 
 /**
- * Three thin bars, short, tall and middling, standing on one line and centred
- * in the region (5 columns by 3 rows). The desktop draws parts of a cell.
- * Their `x` is nudged a quarter column right of the arithmetic centre: so they
- * measured centred in the hover square on the desktop app.
+ * A desktop cell in pixels, measured on the desktop app (bars 0.5 columns
+ * apart drew 8 px apart; a bar 0.85 rows tall drew 13 px).
  */
-const BARS = [
-  { x: 2.14, height: 0.4 },
-  { x: 2.64, height: 0.85 },
-  { x: 3.14, height: 0.62 },
-]
-const BAR_WIDTH = 0.24
-const BASELINE = 1.08
+const COL_PX = 8
+const ROW_PX = 15.25
 
 /**
- * The hover square, as the message box's microphone draws its own but snug
- * around the bars: a faint grey over whatever lies behind (light or dark
- * theme), its corners rounded by the `round` border. Placed by its top-left
- * corner and size, in cells (a column is about 8 px, a row about 15): with
- * `right` and `bottom` the desktop drew it about 10 px too wide and too tall,
- * off the bars' centre. Measured on the desktop app.
+ * Three thin bars, short, tall and middling, standing on one line. Sizes in
+ * pixels; the group is centred on the region's centre.
  */
-const SQUARE = { left: 1.25, top: 0.9, width: 1.75, height: 1.26 }
+const BAR_WIDTH_PX = 2
+const BAR_STEP_PX = 4
+const BAR_HEIGHTS_PX = [6, 13, 9.5]
+const BARS_WIDTH_PX = BAR_STEP_PX * (BAR_HEIGHTS_PX.length - 1) + BAR_WIDTH_PX
+const BARS_HEIGHT_PX = Math.max(...BAR_HEIGHTS_PX)
+
+/**
+ * The hover square, centred on the region's centre, a faint grey over light or
+ * dark themes. A Box with a border draws at least 24 px on the desktop, too big
+ * here, so the square is plain fills: one strip per pixel row in each rounded
+ * corner, one for the rest, none overlapping (the fill is translucent).
+ */
+const SQUARE_PX = 20
+const RADIUS_PX = 4
 const HOVER_FILL = '#80808033'
+
+type Strip = { top: number; height: number; inset: number }
+
+/** The square's strips, top to bottom, in pixels from its top-left corner. */
+const STRIPS: readonly Strip[] = (() => {
+  const corner: Strip[] = []
+  for (let i = 0; i < RADIUS_PX; i++) {
+    const dy = RADIUS_PX - i - 0.5
+    const inset = Math.round((RADIUS_PX - Math.sqrt(RADIUS_PX ** 2 - dy ** 2)) * 2) / 2
+    if (inset > 0) corner.push({ top: i, height: 1, inset })
+  }
+  const body = { top: corner.length, height: SQUARE_PX - 2 * corner.length, inset: 0 }
+  const foot = corner.map(s => ({ ...s, top: SQUARE_PX - 1 - s.top })).reverse()
+  return [...corner, body, ...foot]
+})()
 
 type ChipState = { isHover: boolean }
 
-// The icon beside the message box: a press opens or closes the Usage pane.
-// A cell beside the prompt takes no `hover`, so the module lights itself: on
-// the first move over it as well as on `enter`, whichever the surface sends first.
+// The icon beside the message box: a press on its square opens or closes the
+// Usage pane. A cell beside the prompt takes no `hover`, so the module lights
+// itself: on a move over the square (the desktop reports the pointer within a
+// cell) or, where no fine position comes, on any move or `enter` in the region.
 const Chip: ClientModule<ChipProps, ChipState> = (props, surface) => {
   const isHover = surface.state?.isHover ?? false
+  const centerX = (surface.columns / 2) * COL_PX
+  const centerY = (surface.rows / 2) * ROW_PX
+  const squareLeft = centerX - SQUARE_PX / 2
+  const squareTop = centerY - SQUARE_PX / 2
+  const isOnSquare = (p: { x: number; y: number; fine?: { x: number; y: number } }): boolean => {
+    if (p.fine === undefined) return true
+    const x = p.fine.x * COL_PX - squareLeft
+    const y = p.fine.y * ROW_PX - squareTop
+    return x >= 0 && x < SQUARE_PX && y >= 0 && y < SQUARE_PX
+  }
   surface.onPointer(p => {
-    if ((p.type === 'enter' || p.type === 'move') && !isHover) surface.setState({ isHover: true })
-    if (p.type === 'leave' && isHover) surface.setState({ isHover: false })
-    if (p.type === 'down' && p.button === 'left') surface.post(OPEN)
+    if (p.type === 'leave') {
+      if (isHover) surface.setState({ isHover: false })
+      return
+    }
+    const isOn = p.type === 'enter' ? p.fine === undefined : isOnSquare(p)
+    if ((p.type === 'enter' || p.type === 'move') && isOn !== isHover) surface.setState({ isHover: isOn })
+    if (p.type === 'down' && p.button === 'left' && isOnSquare(p)) surface.post(OPEN)
   })
   const { Box, Text } = surface.elements
   const color = isHover ? 'text' : 'inactive'
   if (props.isText) return <Text color={color}>▂▄▆</Text>
+  const barsLeft = centerX - BARS_WIDTH_PX / 2
+  const barsBottom = centerY + BARS_HEIGHT_PX / 2
   return (
     <Box width="100%" height="100%">
-      {isHover ? (
+      {isHover
+        ? STRIPS.map(s => (
+            <Box
+              key={`s${s.top}`}
+              position="absolute"
+              left={(squareLeft + s.inset) / COL_PX}
+              top={(squareTop + s.top) / ROW_PX}
+              width={(SQUARE_PX - 2 * s.inset) / COL_PX}
+              height={s.height / ROW_PX}
+              backgroundColor={HOVER_FILL}
+            />
+          ))
+        : null}
+      {BAR_HEIGHTS_PX.map((height, i) => (
         <Box
+          key={`b${i}`}
           position="absolute"
-          left={SQUARE.left}
-          top={SQUARE.top}
-          width={SQUARE.width}
-          height={SQUARE.height}
-          backgroundColor={HOVER_FILL}
-          borderStyle="round"
-          borderColor={HOVER_FILL}
-        />
-      ) : null}
-      {BARS.map(b => (
-        <Box
-          key={String(b.x)}
-          position="absolute"
-          left={b.x}
-          width={BAR_WIDTH}
-          bottom={BASELINE}
-          height={b.height}
+          left={(barsLeft + i * BAR_STEP_PX) / COL_PX}
+          top={(barsBottom - height) / ROW_PX}
+          width={BAR_WIDTH_PX / COL_PX}
+          height={height / ROW_PX}
           backgroundColor={color}
         />
       ))}
