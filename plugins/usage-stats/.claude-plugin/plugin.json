@@ -1,6 +1,6 @@
 {
   "name": "usage-stats",
-  "version": "0.1.22",
+  "version": "0.1.23",
   "description": "Estimated Claude Code spend from this machine's transcripts: today and this month above the prompt, and a Usage pane with daily tokens, totals, cache savings and a breakdown by model, day or project.",
   "author": {
     "name": "davidbalivo",
