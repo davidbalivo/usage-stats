@@ -181,12 +181,15 @@ test('the icon lights on hover, and a press toggles the pane', async ($, on) => 
   expect(closed).toBe(1)
 })
 
-test('in a narrow window the icon moves above the message box', async $ => {
+test('in a narrow window the icon is left out, never moved above the message box', async $ => {
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...CHIP, props: { ...CHIP.props, maxColumns: 2 }, surface })
-    expect(await ui.find({ type: 'Client' })).toBeDefined()
+    expect(await ui.find({ type: 'Client' })).toBeUndefined()
     await ui.unmount()
   }
+  const ui = await $.ui.mount({ ...CHIP, props: { ...CHIP.props, maxColumns: 3 }, surface: 'desktop' })
+  expect(await ui.find({ type: 'Client' })).toBeDefined()
+  await ui.unmount()
 })
 
 test('the icon is left out where there is no room to float', async $ => {

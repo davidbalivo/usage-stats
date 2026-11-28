@@ -123,21 +123,22 @@ const OPEN = 'open'
  * floats count from) and the foot of the row under the prompt (negative below
  * it). hooks/chip.tsx centres the bars and the hover square in it.
  *
- * - `left`, `bottom`: beside the message box, the square's middle level with
- *   Claude Code's context ring in that row, and its left edge just past where
- *   the desktop cuts a float under the box: about 0.3 columns left of the
- *   prompt's right edge, some 8 px right of the box's visible edge. At -1.62
- *   the square's left 5 px were cut off.
- * - `aboveLeft`, `aboveBottom`: where the gutter is too narrow (a narrow
- *   window), just above the message box, the square ending at its right edge.
+ * - `left`, `bottom`: beside the message box, in the row of Claude Code's
+ *   context ring, its left edge just past where the desktop cuts a float under
+ *   the box: about 0.3 columns left of the prompt's right edge, some 8 px right
+ *   of the box's visible edge. At -1.62 the square's left 5 px were cut off.
+ *   At -0.26 rows the bars' middle matched the ring's, but looked low: 2 px up.
+ * - `reach`: columns of the gutter the visible icon needs, from the prompt's
+ *   right edge; with less (a narrow window) it is left out, never moved above
+ *   the box.
  *
  * Desktop values measured on the desktop app (a column is 8 px, a row 15.25).
  * The terminal draws text and rounds to whole cells.
  */
-type ChipPlace = { columns: number; rows: number; left: number; bottom: number; aboveLeft: number; aboveBottom: number }
+type ChipPlace = { columns: number; rows: number; left: number; bottom: number; reach: number }
 const CHIP_PLACE: Record<'terminal' | 'desktop', ChipPlace> = {
-  terminal: { columns: 5, rows: 3, left: -2.2, bottom: -0.6, aboveLeft: -5.7, aboveBottom: 0.2 },
-  desktop: { columns: 4, rows: 2, left: -0.9, bottom: -0.26, aboveLeft: -4.5, aboveBottom: 0.4 },
+  terminal: { columns: 5, rows: 3, left: -2.2, bottom: -0.6, reach: 2.8 },
+  desktop: { columns: 4, rows: 2, left: -0.9, bottom: -0.13, reach: 2.5 },
 }
 
 // ---------------------------------------------------------------------------
@@ -405,29 +406,23 @@ export const register: Register = on => {
     return done
   })
 
-  // The icon beside the message box, level with its middle: a press opens or closes the pane.
+  // The icon beside the message box, in the row under it: a press opens or closes the pane.
   // A cell of width 0 takes no room; its float counts from the prompt's right edge.
+  // Where the gutter or the float's reach is too short, the icon is left out.
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
     if (e.surface !== 'terminal' && e.surface !== 'desktop') return next(e)
     const place = CHIP_PLACE[e.surface]
-    if (e.props.floatColumns < place.columns - place.aboveLeft) return next(e)
+    // The gutter's columns, counted from the prompt's right edge.
+    if (e.props.maxColumns < place.reach) return next(e)
+    // Columns from the pane's right edge to the region's left.
+    if (e.props.floatColumns < e.props.maxColumns - place.left) return next(e)
     const { Box, Client } = $.ui.resolve(e)
     const props: ChipProps = { isText: e.surface === 'terminal' }
-    const chip = <Client key={CHIP} module="./chip.tsx" props={props} width="100%" height="100%" />
-    // The gutter's columns, counted from the prompt's right edge.
-    const isBeside = e.props.maxColumns >= place.left + place.columns
-    if (!isBeside && e.props.floatRows < place.rows) return next(e)
     return (
       <Box width={0}>
-        {isBeside ? (
-          <Box position="absolute" left={place.left} bottom={place.bottom} width={place.columns} height={place.rows}>
-            {chip}
-          </Box>
-        ) : (
-          <Box position="absolute" anchor="above" left={place.aboveLeft} bottom={place.aboveBottom} width={place.columns} height={place.rows}>
-            {chip}
-          </Box>
-        )}
+        <Box position="absolute" left={place.left} bottom={place.bottom} width={place.columns} height={place.rows}>
+          <Client key={CHIP} module="./chip.tsx" props={props} width="100%" height="100%" />
+        </Box>
       </Box>
     )
   })
