@@ -124,9 +124,10 @@ const OPEN = 'open'
  * it). hooks/chip.tsx centres the bars and the hover square in it.
  *
  * - `left`, `bottom`: beside the message box, the square's middle level with
- *   Claude Code's context ring in that row, and its left edge a few pixels past
- *   the box's right edge (1.25 columns left of the prompt's), as the desktop
- *   cuts a float everywhere under the box's width.
+ *   Claude Code's context ring in that row, and its left edge just past where
+ *   the desktop cuts a float under the box: about 0.3 columns left of the
+ *   prompt's right edge, some 8 px right of the box's visible edge. At -1.62
+ *   the square's left 5 px were cut off.
  * - `aboveLeft`, `aboveBottom`: where the gutter is too narrow (a narrow
  *   window), just above the message box, the square ending at its right edge.
  *
@@ -136,7 +137,7 @@ const OPEN = 'open'
 type ChipPlace = { columns: number; rows: number; left: number; bottom: number; aboveLeft: number; aboveBottom: number }
 const CHIP_PLACE: Record<'terminal' | 'desktop', ChipPlace> = {
   terminal: { columns: 5, rows: 3, left: -2.2, bottom: -0.6, aboveLeft: -5.7, aboveBottom: 0.2 },
-  desktop: { columns: 4, rows: 2, left: -1.62, bottom: -0.26, aboveLeft: -4.5, aboveBottom: 0.4 },
+  desktop: { columns: 4, rows: 2, left: -0.9, bottom: -0.26, aboveLeft: -4.5, aboveBottom: 0.4 },
 }
 
 // ---------------------------------------------------------------------------
