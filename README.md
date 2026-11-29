@@ -8,7 +8,7 @@ A Claude Code mod that shows what your Claude Code use would cost at API list pr
 - **Usage pane**, with tabs for today, 7 days, 30 days, this month and 90 days:
   - Estimated cost, then sessions, requests and processed tokens.
   - A chart of processed tokens per day.
-  - Totals: processed, cached input, uncached input, output and cache savings.
+  - Totals: processed, cached input, uncached input, cache write and output.
   - A breakdown by model, day or project, with cost, token share and tokens.
   - A refresh button (↻) at the right of the range tabs, to scan again now.
 - **`/usage-stats`:** opens or closes the pane and prints today's and this month's figures.
@@ -31,7 +31,6 @@ Then run `/reload-plugins`.
 - Claude Code writes a response once per content block and copies earlier messages into resumed or forked sessions. Each response counts once, by its message id and request id, at the highest token counts its lines report.
 - The totals are kept in `ledger.json` in the plugin's data folder, so history survives Claude Code's cleanup of old transcripts.
 - Prices: the same three sources as mission-control. First the official pricing page, then the last good copy of it, then a built-in table. 1-hour cache writes cost twice the input price.
-- Cache savings: cache-read tokens × (input price − cache-read price).
 - Days are cut in the machine's time zone.
 - Scans run at session start, after a turn (at most every 30 s) and every 5 minutes.
 

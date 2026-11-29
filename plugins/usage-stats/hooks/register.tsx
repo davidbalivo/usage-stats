@@ -318,9 +318,8 @@ export const totalsSvg = (W: number, t: Totals): string => {
     ['Uncached input', fmtTokens(t.input)],
     ['Cache write', fmtTokens(t.cacheWrite)],
     ['Output', fmtTokens(t.output)],
-    ['Cache savings', fmtCost(t.savings)],
   ]
-  const cols = W >= 640 ? 6 : W >= 330 ? 3 : 2
+  const cols = W >= 640 ? 5 : W >= 330 ? 3 : 2
   const rowH = 58
   const top = 34
   const rows: [string, string][][] = []
@@ -563,7 +562,6 @@ export const register: Register = on => {
           <Text bold>{S.totals}</Text>
           <Text>{`Cached input ${fmtTokens(t.cacheRead)} · Uncached input ${fmtTokens(t.input)}`}</Text>
           <Text>{`Cache write ${fmtTokens(t.cacheWrite)} · Output ${fmtTokens(t.output)}`}</Text>
-          <Text>{`Cache savings ${fmtCost(t.savings)}`}</Text>
         </Box>
         {switcher}
         <Box flexDirection="column">
