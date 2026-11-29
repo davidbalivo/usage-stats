@@ -302,8 +302,29 @@ export const chartSvg = (W: number, days: { day: string; tokens: number }[]): st
   )
 }
 
-/** About how wide a text is drawn, in pixels: the app's sans at `em` per pixel of size. */
-const textWidth = (s: string, size: number, em: number): number => s.length * size * em
+/**
+ * Rough advance widths of the app's sans (SF Pro), in ems, for the characters
+ * the totals draw. Kept on the generous side: too wide only moves a column,
+ * too narrow cuts the last one at the drawing's right edge.
+ */
+const advanceOf = (c: string, isBold: boolean): number => {
+  const w = /[0-9$]/.test(c)
+    ? 0.62
+    : /[MW]/.test(c)
+      ? 0.9
+      : /[A-Z]/.test(c)
+        ? 0.7
+        : /[.,: ]/.test(c)
+          ? 0.3
+          : /[il]/.test(c)
+            ? 0.26
+            : 0.56
+  return isBold ? w * 1.05 : w
+}
+
+/** About how wide a text is drawn, in pixels, plus a pixel or two to spare. */
+const textWidth = (s: string, size: number, isBold = false): number =>
+  [...s].reduce((sum, c) => sum + advanceOf(c, isBold), 0) * size + 2
 
 /**
  * The totals in one row (or 3 or 2 to a row where narrow), spread over the
@@ -325,7 +346,7 @@ export const totalsSvg = (W: number, t: Totals): string => {
   const rows: [string, string][][] = []
   for (let i = 0; i < cells.length; i += cols) rows.push(cells.slice(i, i + cols))
   const widths = Array.from({ length: cols }, (_, j) =>
-    Math.max(0, ...rows.map(row => row[j]).map(c => (c ? Math.max(textWidth(c[0], 12, 0.56), textWidth(c[1], 21, 0.62)) : 0))),
+    Math.max(0, ...rows.map(row => row[j]).map(c => (c ? Math.max(textWidth(c[0], 12), textWidth(c[1], 21, true)) : 0))),
   )
   const room = Math.max(0, W - widths.reduce((a, b) => a + b, 0))
   const gap = cols > 1 ? room / (cols - 1) : 0

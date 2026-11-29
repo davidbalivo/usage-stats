@@ -255,3 +255,11 @@ test('the totals share their columns from row to row, edge to edge', () => {
     expect(new Set(lefts).size).toBe(cols)
   }
 })
+
+test('the last total ends inside the drawing, even with a wide value', () => {
+  const t = { cost: 1, input: 108_000, output: 49_000_000, cacheRead: 7_840_000_000, cacheWrite: 243_000_000, requests: 1, sessions: 1, savings: 0 }
+  const W = 700
+  const xs = [...totalsSvg(W, t).matchAll(/<text [^>]*x="([\d.]+)"/g)].map(m => Number(m[1]))
+  // "49M" at 21 px is about 46 px wide in SF Pro semibold.
+  expect((xs.at(-1) ?? W) + 46).toBeLessThanOrEqual(W)
+})
