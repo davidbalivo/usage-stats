@@ -7,7 +7,7 @@
       "name": "usage-stats",
       "source": "./plugins/usage-stats",
       "description": "Mod: today's and this month's estimated cost above the prompt, and a Usage pane with daily tokens, totals, cache savings and a breakdown by model, day or project.",
-      "version": "0.1.26",
+      "version": "0.1.27",
       "category": "mod"
     }
   ]
