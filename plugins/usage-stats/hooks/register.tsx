@@ -20,8 +20,15 @@ const S = {
   reading: 'Reading transcripts',
   noData: 'No usage in this range.',
   chart: 'Daily processed tokens',
+  chartCard: 'Daily tokens',
   totals: 'Totals',
+  tokens: 'Tokens',
   breakdown: 'Breakdown',
+  spend: 'Spend',
+  estimated: 'estimated',
+  today: 'Today',
+  dailyAverage: 'Daily average',
+  sessionAverage: 'Session average',
   opened: 'Usage pane opened.',
   closed: 'Usage pane closed.',
 }
@@ -33,6 +40,15 @@ const RANGES: { id: RangeId; label: (today: string) => string }[] = [
   { id: 'month', label: today => monthName(today) },
   { id: '90d', label: () => '90d' },
 ]
+
+/** The spend card's title after "Spend · ", by range. */
+const RANGE_TITLES: Record<RangeId, (today: string) => string> = {
+  today: () => 'today',
+  '7d': () => 'last 7 days',
+  '30d': () => 'last 30 days',
+  month: today => monthName(today),
+  '90d': () => 'last 90 days',
+}
 
 const BREAKDOWNS: { id: Breakdown; label: string; column: string }[] = [
   { id: 'model', label: 'Model', column: 'Model' },
@@ -162,15 +178,15 @@ export const desktopPlace = (maxColumns: number): (ChipPlace & { squarePx: numbe
 }
 
 // ---------------------------------------------------------------------------
-// Drawing for desktop: SVG sections in the app's light or dark colors.
+// Drawing for desktop: SVG cards in the app's light or dark colors.
 
 /**
  * CSS pixels per pane column, a little above the desktop's code-font advance,
  * so the SVGs come out at least as wide as the pane and are only ever shrunk.
  */
 const PX_PER_COLUMN = 9.5
-/** Rows between the pane's sections. */
-const SECTION_GAP = 4
+/** Rows between the pane's cards. */
+const SECTION_GAP = 1
 /**
  * Columns of room on each side, growing with the pane: 4 % of its width, plus
  * a fifth of every column past 80, so a wide pane keeps its content narrower.
@@ -182,19 +198,27 @@ export const sidePadding = (cols: number): number =>
 const TOP_PADDING = 2
 
 const FONT = `-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif`
+// Mission Control's palette: grey text in three steps, one green for what
+// matters, soft cards, every color with a dark variant. `.t` figures, `.s` row
+// labels, `.m` secondary text and card titles, `.mk` units and column labels,
+// `.k` a bar's track, `.ml` its fill, `.ln` rules, `.card` a card's fill, `.g`
+// the spend, the chart and its peak, `.hl` a halo in the card's fill that
+// keeps a label readable over the chart.
 const STYLE = `<style>
 text{font-family:${FONT};font-variant-numeric:tabular-nums}
-.t{fill:#1F1E1D}.m{fill:#73726D}.a{fill:#2E7D52}.as{stroke:#2E7D52}.af{fill:#2E7D52;fill-opacity:.14}
-.ln{stroke:#E8E6DF}.k0{fill:#B9B6AD}.k1{fill:#8F8C84}.k2{fill:#D6D3CA}.k3{fill:#1F1E1D}.tr{fill:#EFEDE6}
-@media (prefers-color-scheme: dark){.t{fill:#ECEBE8}.m{fill:#97968F}.a{fill:#5DBE8A}.as{stroke:#5DBE8A}.af{fill:#5DBE8A;fill-opacity:.16}
-.ln{stroke:#34332F}.k0{fill:#6E6C66}.k1{fill:#4F4E4A}.k2{fill:#8F8D86}.k3{fill:#ECEBE8}.tr{fill:#2A2A28}}
+.t{fill:#1F1F1E}.s{fill:#55544F}.m{fill:#73726D}.mk{fill:#A3A29C}.k{fill:#E6E5E1}.ml{fill:#8F8C84}.ln{stroke:#E6E5E1}.card{fill:#F5F4F1}.hl{paint-order:stroke;stroke:#F5F4F1;stroke-width:3px}
+.g{fill:#2E7D52}.gs{stroke:#2E7D52}.gf{fill:#2E7D52;fill-opacity:.14}
+@media (prefers-color-scheme: dark){.t{fill:#ECEBE8}.s{fill:#BDBCB6}.m{fill:#97968F}.mk{fill:#6C6B66}.k{fill:#3A3A37}.ml{fill:#8F8D86}.ln{stroke:#3A3A37}.card{fill:#2A2A28}.hl{stroke:#2A2A28}
+.g{fill:#5DBE8A}.gs{stroke:#5DBE8A}.gf{fill:#5DBE8A;fill-opacity:.16}}
 </style>`
 
 const xml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const svg = (W: number, H: number, body: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${STYLE}${body}</svg>`
-const text = (x: number, y: number, size: number, cls: string, s: string, extra = ''): string =>
-  `<text class="${cls}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${size}"${extra}>${xml(s)}</text>`
+/** A text from markup: tspans and already escaped text. */
+const rich = (x: number, y: number, size: number, cls: string, body: string, extra = ''): string =>
+  `<text class="${cls}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${size}"${extra}>${body}</text>`
+const text = (x: number, y: number, size: number, cls: string, s: string, extra = ''): string => rich(x, y, size, cls, xml(s), extra)
 const END = ' text-anchor="end"'
 const SEMI = ' font-weight="600"'
 
@@ -204,15 +228,95 @@ const fit = (s: string, width: number, size: number): string => {
   return s.length <= max ? s : `${s.slice(0, Math.max(1, max - 1))}…`
 }
 
-const HERO_H = 92
-export const heroSvg = (W: number, t: Totals): string =>
-  svg(
+/**
+ * Rough advance widths of the app's sans (SF Pro), in ems. Kept on the
+ * generous side: too wide only moves a column, too narrow overlaps two.
+ */
+const advanceOf = (c: string, isBold: boolean): number => {
+  const w = /[0-9$]/.test(c)
+    ? 0.62
+    : /[MW]/.test(c)
+      ? 0.9
+      : /[A-Z]/.test(c)
+        ? 0.7
+        : /[.,: ·]/.test(c)
+          ? 0.3
+          : /[il]/.test(c)
+            ? 0.26
+            : 0.56
+  return isBold ? w * 1.05 : w
+}
+
+/** About how wide a text is drawn, in pixels, plus a pixel or two to spare. */
+const textWidth = (s: string, size: number, isBold = false): number =>
+  [...s].reduce((sum, c) => sum + advanceOf(c, isBold), 0) * size + 2
+
+// Every section is a card of its own, as in Mission Control: a soft fill with
+// round corners across the whole drawing, PAD inside on each side, a 10 px
+// title in tracked capitals on the left and, at times, a grey note on its right.
+const PAD = 16
+const CARD_R = 10
+const TITLE_Y = 26
+const card = (W: number, H: number): string => `<rect class="card" x="0" y="0" width="${W}" height="${H}" rx="${CARD_R}"/>`
+const cardTitle = (s: string): string => text(PAD, TITLE_Y, 10, 'm', s.toUpperCase(), `${SEMI} letter-spacing=".8"`)
+const cardNote = (W: number, s: string): string => text(W - PAD, TITLE_Y, 12, 'mk', s, END)
+// A bar sits centred on its text: half the cap height (~0.7 em) above the baseline.
+const barTop = (baseline: number, size: number, h: number): number => baseline - size * 0.35 - h / 2
+
+/** What the spend card says: the range's name and totals, today's cost and the range's days. */
+export type Spend = { label: string; totals: Totals; today: number; days: number; isToday: boolean }
+
+// The spend card: the cost large and green; under it the tokens, sessions and
+// requests on one line (requests, then sessions, left out where narrow); a rule;
+// today, the daily average and the session average, label left and figure right.
+// The range of today has only the session average.
+const SPEND_ROW = 26
+export const spendSvg = (W: number, s: Spend): string => {
+  const t = s.totals
+  const right = W - PAD
+  const yCost = TITLE_Y + 46
+  const yMeta = yCost + 26
+  const yRule = yMeta + 18
+  const yRow = yRule + 26
+  const tokens = fmtTokens(processed(t))
+  const extras = [`${fmtCount(t.sessions)} sessions`, `${fmtCount(t.requests)} requests`]
+  let shown = extras.length
+  const metaWidth = (n: number): number => textWidth(`${tokens} tokens${extras.slice(0, n).map(x => ` · ${x}`).join('')}`, 13)
+  while (shown > 0 && metaWidth(shown) > right - PAD) shown--
+  const meta =
+    `<tspan class="t"${SEMI}>${xml(tokens)}</tspan>` +
+    xml(` tokens${extras.slice(0, shown).map(x => ` · ${x}`).join('')}`)
+  const rows: [string, string][] = [
+    ...(s.isToday
+      ? []
+      : ([
+          [S.today, fmtCost(s.today)],
+          [S.dailyAverage, fmtCost(t.cost / Math.max(1, s.days))],
+        ] as [string, string][])),
+    [S.sessionAverage, t.sessions > 0 ? fmtCost(t.cost / t.sessions) : '—'],
+  ]
+  const H = yRow + SPEND_ROW * (rows.length - 1) + 22
+  // 38 px, smaller where a large cost would not fit the card.
+  const cost = fmtCost(t.cost)
+  let costSize = 38
+  while (costSize > 22 && textWidth(cost, costSize, true) > right - PAD) costSize -= 2
+  return svg(
     W,
-    HERO_H,
-    text(0, 46, 44, 't', fmtCost(t.cost), SEMI) +
-      text(0, 70, 13, 'm', `${fmtCount(t.sessions)} sessions · ${fmtCount(t.requests)} requests`) +
-      text(0, 88, 13, 'a', `${fmtTokens(processed(t))} tokens`, SEMI),
+    H,
+    card(W, H) +
+      cardTitle(`${S.spend} · ${s.label}`) +
+      cardNote(W, S.estimated) +
+      text(PAD, yCost, costSize, 'g', cost, SEMI) +
+      rich(PAD, yMeta, 13, 'm', meta) +
+      `<line class="ln" x1="${PAD}" y1="${yRule}" x2="${right}" y2="${yRule}"/>` +
+      rows
+        .map(([label, value], i) => {
+          const y = yRow + i * SPEND_ROW
+          return text(PAD, y, 13, 's', label) + text(right, y, 13, 't', value, END + SEMI)
+        })
+        .join(''),
   )
+}
 
 // Monotone cubic curve through the points (Fritsch–Carlson): no overshoot below zero.
 const curve = (pts: [number, number][]): string => {
@@ -265,139 +369,122 @@ const niceStep = (max: number, ticks: number): number => {
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag
 }
 
-const CHART_H = 210
+// The daily tokens card: the area across the card's inner width, dashed lines
+// at round steps with their value on the right, a solid base line, a dot on the
+// peak (named in the title's note), the first and last day under the base, and
+// the middle one where the card is wide.
+const CHART_H = 196
 export const chartSvg = (W: number, days: { day: string; tokens: number }[]): string => {
-  const titleH = 26
-  const top = titleH + 12
-  const bottom = CHART_H - 24
+  const top = TITLE_Y + 28
+  const bottom = CHART_H - 30
+  const x0 = PAD
+  const x1 = W - PAD
   const max = Math.max(...days.map(d => d.tokens), 0)
-  const step = niceStep(max, 3)
+  // Whole tokens: a tiny peak gets no 0.5 or 2.5 step.
+  const step = Math.ceil(niceStep(max, 2))
   const ceil = Math.max(step, Math.ceil(max / step) * step)
-  const labels = Array.from({ length: Math.round(ceil / step) + 1 }, (_, i) => i * step)
-  const axisW = Math.max(...labels.map(v => fmtTokens(v).length)) * 7 + 10
-  const x0 = axisW
-  const x1 = W - 4
   const yOf = (v: number): number => bottom - ((bottom - top) * v) / ceil
-  const grid = labels
-    .map(v => `<line class="ln" x1="${x0}" y1="${yOf(v).toFixed(1)}" x2="${x1}" y2="${yOf(v).toFixed(1)}"/>` + text(axisW - 8, yOf(v) + 4, 11, 'm', fmtTokens(v), END))
-    .join('')
   const xOf = (i: number): number => (days.length <= 1 ? (x0 + x1) / 2 : x0 + ((x1 - x0) * i) / (days.length - 1))
+  const steps = max > 0 ? Array.from({ length: Math.round(ceil / step) }, (_, i) => (i + 1) * step) : []
+  const grid = steps.map(v => `<line class="ln" x1="${x0}" y1="${yOf(v).toFixed(1)}" x2="${x1}" y2="${yOf(v).toFixed(1)}" stroke-dasharray="2 3"/>`).join('')
+  // Drawn after the area, so their halo covers the line where it passes under them.
+  const gridLabels = steps.map(v => text(x1, yOf(v) - 4, 10.5, 'mk hl', fmtTokens(v), END)).join('')
   const pts = days.map((d, i): [number, number] => [xOf(i), yOf(d.tokens)])
   const line = curve(pts)
   const first = pts[0]
   const last = pts[pts.length - 1]
   const area = first && last ? `${line}L${last[0].toFixed(1)},${bottom}L${first[0].toFixed(1)},${bottom}Z` : ''
-  const mid = days[Math.floor((days.length - 1) / 2)]
-  const xl = (i: number, day: string | undefined, anchor: string): string =>
-    day ? text(xOf(i), CHART_H - 4, 11, 'm', shortDay(day).toUpperCase(), ` text-anchor="${anchor}" letter-spacing=".04em"`) : ''
+  const peakAt = days.findIndex(d => d.tokens === max)
+  const peak = pts[peakAt]
+  const label = (i: number, anchor: string): string => {
+    const day = days[i]?.day
+    return day ? text(xOf(i), CHART_H - 12, 10.5, 'mk', shortDay(day), ` text-anchor="${anchor}"`) : ''
+  }
   return svg(
     W,
     CHART_H,
-    text(0, 16, 15, 't', S.chart, SEMI) +
+    card(W, CHART_H) +
+      cardTitle(S.chartCard) +
+      (max > 0 ? cardNote(W, `peak ${fmtTokens(max)}`) : '') +
       grid +
-      (area ? `<path class="af" d="${area}"/><path class="as" d="${line}" fill="none" stroke-width="2" stroke-linejoin="round"/>` : '') +
-      xl(0, days[0]?.day, 'start') +
-      (days.length > 2 ? xl(Math.floor((days.length - 1) / 2), mid?.day, 'middle') : '') +
-      (days.length > 1 ? xl(days.length - 1, days[days.length - 1]?.day, 'end') : ''),
+      `<line class="ln" x1="${x0}" y1="${bottom}" x2="${x1}" y2="${bottom}"/>` +
+      (area ? `<path class="gf" d="${area}"/><path class="gs" d="${line}" fill="none" stroke-width="2" stroke-linejoin="round"/>` : '') +
+      (max > 0 && peak ? `<circle class="g" cx="${peak[0].toFixed(1)}" cy="${peak[1].toFixed(1)}" r="3"/>` : '') +
+      gridLabels +
+      label(0, 'start') +
+      (days.length > 2 && W >= 520 ? label(Math.floor((days.length - 1) / 2), 'middle') : '') +
+      (days.length > 1 ? label(days.length - 1, 'end') : ''),
   )
 }
 
-/**
- * Rough advance widths of the app's sans (SF Pro), in ems, for the characters
- * the totals draw. Kept on the generous side: too wide only moves a column,
- * too narrow cuts the last one at the drawing's right edge.
- */
-const advanceOf = (c: string, isBold: boolean): number => {
-  const w = /[0-9$]/.test(c)
-    ? 0.62
-    : /[MW]/.test(c)
-      ? 0.9
-      : /[A-Z]/.test(c)
-        ? 0.7
-        : /[.,: ]/.test(c)
-          ? 0.3
-          : /[il]/.test(c)
-            ? 0.26
-            : 0.56
-  return isBold ? w * 1.05 : w
-}
-
-/** About how wide a text is drawn, in pixels, plus a pixel or two to spare. */
-const textWidth = (s: string, size: number, isBold = false): number =>
-  [...s].reduce((sum, c) => sum + advanceOf(c, isBold), 0) * size + 2
-
-/**
- * The totals in one row (or 3 or 2 to a row where narrow), spread over the
- * whole width as a grid: each column as wide as its widest cell, every row
- * sharing the columns' left edges, the first column at the left edge, the last
- * ending at the right, with equal room between them.
- */
-export const totalsSvg = (W: number, t: Totals): string => {
-  const cells: [string, string][] = [
-    ['Processed tokens', fmtTokens(processed(t))],
-    ['Cached input', fmtTokens(t.cacheRead)],
-    ['Uncached input', fmtTokens(t.input)],
-    ['Cache write', fmtTokens(t.cacheWrite)],
-    ['Output', fmtTokens(t.output)],
+// The tokens card: one row per kind, its label left, a bar of its share of the
+// processed tokens, and its figure right, as Mission Control's limit rows. The
+// bars start on one edge, right of the widest label, and end on another, left
+// of the widest figure. The processed total is the title's note.
+const TOKEN_ROW = 28
+const TOKEN_BAR_H = 5
+export const tokensSvg = (W: number, t: Totals): string => {
+  const total = processed(t)
+  const cells: [string, number][] = [
+    ['Cached input', t.cacheRead],
+    ['Cache write', t.cacheWrite],
+    ['Output', t.output],
+    ['Uncached input', t.input],
   ]
-  const cols = W >= 640 ? 5 : W >= 330 ? 3 : 2
-  const rowH = 58
-  const top = 34
-  const rows: [string, string][][] = []
-  for (let i = 0; i < cells.length; i += cols) rows.push(cells.slice(i, i + cols))
-  const widths = Array.from({ length: cols }, (_, j) =>
-    Math.max(0, ...rows.map(row => row[j]).map(c => (c ? Math.max(textWidth(c[0], 12), textWidth(c[1], 21, true)) : 0))),
-  )
-  const room = Math.max(0, W - widths.reduce((a, b) => a + b, 0))
-  const gap = cols > 1 ? room / (cols - 1) : 0
-  const lefts = widths.map((_, j) => widths.slice(0, j).reduce((a, b) => a + b, 0) + j * gap)
-  const body = rows
-    .map((row, r) => {
-      const y = top + r * rowH
-      return row
-        .map(([label, value], j) => {
-          const x = lefts[j] ?? 0
-          return text(x, y + 14, 12, 'm', label) + text(x, y + 40, 21, 't', value, SEMI)
-        })
-        .join('')
-    })
-    .join('')
-  return svg(W, top + rows.length * rowH, text(0, 16, 15, 't', S.totals, SEMI) + body)
-}
-
-const TABLE_ROW_H = 46
-export const tableSvg = (W: number, rows: Row[], column: string, total: number): string => {
-  const headH = 30
-  const tokensX = W - 2
-  const shareX = tokensX - 70
-  const costX = shareX - 72
-  const nameX = 26
-  const nameW = costX - 92 - nameX
-  const maxCost = Math.max(...rows.map(r => r.cost), 0.0001)
-  const head =
-    text(4, 18, 12, 'm', '#') +
-    text(nameX, 18, 12, 'm', column) +
-    text(costX, 18, 12, 'm', 'Cost', END) +
-    text(shareX, 18, 12, 'm', 'Share', END) +
-    text(tokensX, 18, 12, 'm', 'Tokens', END) +
-    `<line class="ln" x1="0" y1="${headH - 0.5}" x2="${W}" y2="${headH - 0.5}"/>`
-  const body = rows
-    .map((r, i) => {
-      const y = headH + i * TABLE_ROW_H
-      const mid = y + 22
-      const barW = Math.max(3, ((costX - 92 - nameX) * r.cost) / maxCost)
+  const right = W - PAD
+  const barX = PAD + Math.max(...cells.map(([label]) => textWidth(label, 13))) + 14
+  const valueW = Math.max(...cells.map(([, v]) => textWidth(fmtTokens(v), 13, true))) + 14
+  const barW = Math.max(20, right - valueW - barX)
+  const yRow = TITLE_Y + 32
+  const H = yRow + TOKEN_ROW * (cells.length - 1) + 24
+  const body = cells
+    .map(([label, v], i) => {
+      const y = yRow + i * TOKEN_ROW
+      const by = barTop(y, 13, TOKEN_BAR_H).toFixed(1)
+      const fill = total > 0 && v > 0 ? Math.max(TOKEN_BAR_H, (barW * v) / total) : 0
       return (
-        text(4, mid + 4, 13, 'm', String(i + 1)) +
-        text(nameX, mid, 14, 't', fit(r.name, nameW, 14)) +
-        `<rect class="a" x="${nameX}" y="${mid + 9}" width="${barW.toFixed(1)}" height="2.5" rx="1.25"/>` +
-        text(costX, mid + 4, 14, 't', fmtCost(r.cost), END) +
-        text(shareX, mid + 4, 14, 'm', fmtShare(r.tokens, total), END) +
-        text(tokensX, mid + 4, 14, 'm', fmtTokens(r.tokens), END) +
-        `<line class="ln" x1="0" y1="${y + TABLE_ROW_H - 0.5}" x2="${W}" y2="${y + TABLE_ROW_H - 0.5}"/>`
+        text(PAD, y, 13, 's', label) +
+        `<rect class="k" x="${barX.toFixed(1)}" y="${by}" width="${barW.toFixed(1)}" height="${TOKEN_BAR_H}" rx="${TOKEN_BAR_H / 2}"/>` +
+        (fill ? `<rect class="ml" x="${barX.toFixed(1)}" y="${by}" width="${fill.toFixed(1)}" height="${TOKEN_BAR_H}" rx="${TOKEN_BAR_H / 2}"/>` : '') +
+        text(right, y, 13, 't', fmtTokens(v), END + SEMI)
       )
     })
     .join('')
-  return svg(W, headH + rows.length * TABLE_ROW_H, head + body)
+  return svg(W, H, card(W, H) + cardTitle(S.tokens) + cardNote(W, `${fmtTokens(total)} processed`) + body)
+}
+
+// The breakdown card, as Mission Control's usage table: the column labels on a
+// line of their own, then one row per model, day or project, its name in the
+// row grey and its tokens, share and cost on the right. No total row: the spend
+// card above has it. Below SHARE_MIN_W the share column is left out, so the
+// names keep some room.
+const TABLE_ROW = 26
+const SHARE_MIN_W = 330
+export const tableSvg = (W: number, rows: Row[], column: string, total: number): string => {
+  const hasShare = W >= SHARE_MIN_W
+  const usdX = W - PAD
+  const shareX = usdX - 78
+  const tokensX = hasShare ? shareX - 60 : usdX - 78
+  const nameW = tokensX - 56 - PAD
+  const yLabels = TITLE_Y + 26
+  const yRow = yLabels + 26
+  const H = yRow + TABLE_ROW * Math.max(0, rows.length - 1) + 22
+  const head =
+    text(tokensX, yLabels, 11, 'mk', 'Tokens', END) +
+    (hasShare ? text(shareX, yLabels, 11, 'mk', 'Share', END) : '') +
+    text(usdX, yLabels, 11, 'mk', 'USD', END)
+  const body = rows
+    .map((r, i) => {
+      const y = yRow + i * TABLE_ROW
+      return (
+        text(PAD, y, 13, 's', fit(r.name, nameW, 13)) +
+        text(tokensX, y, 13, 't', fmtTokens(r.tokens), END) +
+        (hasShare ? text(shareX, y, 13, 'm', fmtShare(r.tokens, total), END) : '') +
+        text(usdX, y, 13, 't', fmtCost(r.cost), END)
+      )
+    })
+    .join('')
+  return svg(W, H, card(W, H) + cardTitle(`${S.breakdown} by ${column.toLowerCase()}`) + head + body)
 }
 
 // Rows of blocks for the terminal's daily chart.
@@ -521,19 +608,22 @@ export const register: Register = on => {
       </Box>
     )
 
+    const breakdownButtons = (
+      <Box flexDirection="row" gap={1}>
+        {BREAKDOWNS.map(x => (
+          <Button
+            key={`by-${x.id}`}
+            label={x.label}
+            variant={x.id === b ? 'primary' : 'secondary'}
+            onPress={() => void update($, breakdown, () => x.id)}
+          />
+        ))}
+      </Box>
+    )
     const switcher = (
       <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={1} flexWrap="wrap">
         <Text bold>{S.breakdown}</Text>
-        <Box flexDirection="row" gap={1}>
-          {BREAKDOWNS.map(x => (
-            <Button
-              key={`by-${x.id}`}
-              label={x.label}
-              variant={x.id === b ? 'primary' : 'secondary'}
-              onPress={() => void update($, breakdown, () => x.id)}
-            />
-          ))}
-        </Box>
+        {breakdownButtons}
       </Box>
     )
 
@@ -545,14 +635,27 @@ export const register: Register = on => {
       const pad = sidePadding(cols)
       const W = Math.max(240, Math.min(1400, Math.round((cols - 2 * pad) * PX_PER_COLUMN)))
       const pic = (key: string, source: string, alt: string) => <Svg key={key} source={source} alt={alt} />
+      const spend: Spend = {
+        label: RANGE_TITLES[r](v.today),
+        totals: t,
+        today: v.ranges.today.totals.cost,
+        days: daysOf(r, v.today).length,
+        isToday: r === 'today',
+      }
+      // The breakdown's buttons are the app's own, so they sit on a row of
+      // their own right above its card, on the card's right edge.
       return (
         <Box flexDirection="column" gap={SECTION_GAP} paddingX={pad} paddingTop={TOP_PADDING}>
           {tabs}
-          {pic('hero', heroSvg(W, t), `${fmtTokens(processed(t))} tokens, ${t.sessions} sessions, ${fmtCost(t.cost)} estimated`)}
-          {pic('chart', chartSvg(W, days), `${S.chart}, ${days.length} days`)}
-          {pic('totals', totalsSvg(W, t), S.totals)}
-          {switcher}
-          {rows.length ? pic('table', tableSvg(W, rows, column, processed(t)), `${S.breakdown} by ${column.toLowerCase()}`) : <Text dimColor>{S.noData}</Text>}
+          {pic('spend', spendSvg(W, spend), `${fmtCost(t.cost)} estimated, ${fmtTokens(processed(t))} tokens, ${t.sessions} sessions`)}
+          {pic('chart', chartSvg(W, days), `${S.chartCard}, ${days.length} days`)}
+          {pic('tokens', tokensSvg(W, t), S.tokens)}
+          <Box flexDirection="column" gap={SECTION_GAP}>
+            <Box flexDirection="row" justifyContent="flex-end">
+              {breakdownButtons}
+            </Box>
+            {rows.length ? pic('table', tableSvg(W, rows, column, processed(t)), `${S.breakdown} by ${column.toLowerCase()}`) : <Text dimColor>{S.noData}</Text>}
+          </Box>
         </Box>
       )
     }
