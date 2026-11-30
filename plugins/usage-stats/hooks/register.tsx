@@ -201,14 +201,16 @@ const FONT = `-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-
 // Mission Control's palette: grey text in three steps, one green for what
 // matters, soft cards, every color with a dark variant. `.t` figures, `.s` row
 // labels, `.m` secondary text and card titles, `.mk` units and column labels,
-// `.k` a bar's track, `.ml` its fill, `.ln` rules, `.card` a card's fill, `.g`
-// the spend, the chart and its peak, `.hl` a halo in the card's fill that
-// keeps a label readable over the chart.
+// `.k` a bar's track, `.ml` its fill, `.ln` rules, `.card` a card's fill (in
+// dark mode partly see-through, so it reads darker over the pane), `.g`
+// the spend, the chart and its peak, `.hl` a halo in the card's fill (in dark
+// mode, the card over the pane's #1F1F1E) that keeps a label readable over the
+// chart.
 const STYLE = `<style>
 text{font-family:${FONT};font-variant-numeric:tabular-nums}
 .t{fill:#1F1F1E}.s{fill:#55544F}.m{fill:#73726D}.mk{fill:#A3A29C}.k{fill:#E6E5E1}.ml{fill:#8F8C84}.ln{stroke:#E6E5E1}.card{fill:#F5F4F1}.hl{paint-order:stroke;stroke:#F5F4F1;stroke-width:3px}
 .g{fill:#2E7D52}.gs{stroke:#2E7D52}.gf{fill:#2E7D52;fill-opacity:.14}
-@media (prefers-color-scheme: dark){.t{fill:#ECEBE8}.s{fill:#BDBCB6}.m{fill:#97968F}.mk{fill:#6C6B66}.k{fill:#3A3A37}.ml{fill:#8F8D86}.ln{stroke:#3A3A37}.card{fill:#2A2A28}.hl{stroke:#2A2A28}
+@media (prefers-color-scheme: dark){.t{fill:#ECEBE8}.s{fill:#BDBCB6}.m{fill:#97968F}.mk{fill:#6C6B66}.k{fill:#3A3A37}.ml{fill:#8F8D86}.ln{stroke:#3A3A37}.card{fill:#2A2A28;fill-opacity:.6}.hl{stroke:#262624}
 .g{fill:#5DBE8A}.gs{stroke:#5DBE8A}.gf{fill:#5DBE8A;fill-opacity:.16}}
 </style>`
 
@@ -273,7 +275,7 @@ const ruleAbove = (W: number, y: number, row: number): string => {
 export type Spend = { label: string; totals: Totals; today: number; days: number; isToday: boolean }
 
 // The spend card: the cost large and green; under it the tokens, sessions and
-// requests on one line (requests, then sessions, left out where narrow); a rule;
+// requests on one line (requests, then sessions, left out where narrow); then
 // today, the daily average and the session average, label left and figure right.
 // The range of today has only the session average. A rule between rows.
 const SPEND_ROW = 32
@@ -282,8 +284,7 @@ export const spendSvg = (W: number, s: Spend): string => {
   const right = W - PAD
   const yCost = TITLE_Y + 46
   const yMeta = yCost + 26
-  const yRule = yMeta + 18
-  const yRow = yRule + 27
+  const yRow = yMeta + 38
   const tokens = fmtTokens(processed(t))
   const extras = [`${fmtCount(t.sessions)} sessions`, `${fmtCount(t.requests)} requests`]
   let shown = extras.length
@@ -314,7 +315,6 @@ export const spendSvg = (W: number, s: Spend): string => {
       cardNote(W, S.estimated) +
       text(PAD, yCost, costSize, 'g', cost, SEMI) +
       rich(PAD, yMeta, 13, 'm', meta) +
-      `<line class="ln" x1="${PAD}" y1="${yRule}" x2="${right}" y2="${yRule}"/>` +
       rows
         .map(([label, value], i) => {
           const y = yRow + i * SPEND_ROW
@@ -426,9 +426,8 @@ export const chartSvg = (W: number, days: { day: string; tokens: number }[]): st
 // The tokens card: one row per kind, its label left, a bar of its share of the
 // processed tokens, and its figure right, as Mission Control's limit rows. The
 // bars start on one edge, right of the widest label, and end on another, left
-// of the widest figure. The processed total is the title's note. A rule
-// between rows.
-const TOKEN_ROW = 32
+// of the widest figure. The processed total is the title's note.
+const TOKEN_ROW = 28
 const TOKEN_BAR_H = 5
 export const tokensSvg = (W: number, t: Totals): string => {
   const total = processed(t)
@@ -450,7 +449,6 @@ export const tokensSvg = (W: number, t: Totals): string => {
       const by = barTop(y, 13, TOKEN_BAR_H).toFixed(1)
       const fill = total > 0 && v > 0 ? Math.max(TOKEN_BAR_H, (barW * v) / total) : 0
       return (
-        (i > 0 ? ruleAbove(W, y, TOKEN_ROW) : '') +
         text(PAD, y, 13, 's', label) +
         `<rect class="k" x="${barX.toFixed(1)}" y="${by}" width="${barW.toFixed(1)}" height="${TOKEN_BAR_H}" rx="${TOKEN_BAR_H / 2}"/>` +
         (fill ? `<rect class="ml" x="${barX.toFixed(1)}" y="${by}" width="${fill.toFixed(1)}" height="${TOKEN_BAR_H}" rx="${TOKEN_BAR_H / 2}"/>` : '') +
