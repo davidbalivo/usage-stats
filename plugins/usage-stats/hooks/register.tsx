@@ -512,6 +512,15 @@ const chartDays = (v: View, r: RangeId): View['daily'] => {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
+    // A pane left open keeps the title it was opened with, also across
+    // updates: opening its id again retitles it. A failure keeps the old title
+    // and never costs the command or the refresh below.
+    try {
+      const open = (await $.ui.panes()).find(p => p.id === PANE)
+      if (open && open.title !== S.pane) await $.ui.open({ id: PANE, title: S.pane })
+    } catch {
+      // The title stays as it was.
+    }
     await $.command.register({
       name: COMMAND,
       description: 'Show or hide the Usage pane: estimated cost and tokens by day, model and project',
