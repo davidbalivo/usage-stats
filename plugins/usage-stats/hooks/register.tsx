@@ -262,6 +262,12 @@ const cardTitle = (s: string): string => text(PAD, TITLE_Y, 10, 'm', s.toUpperCa
 const cardNote = (W: number, s: string): string => text(W - PAD, TITLE_Y, 12, 'mk', s, END)
 // A bar sits centred on its text: half the cap height (~0.7 em) above the baseline.
 const barTop = (baseline: number, size: number, h: number): number => baseline - size * 0.35 - h / 2
+// The rule above a list's row `y`, rows `row` apart, its text 13 px: halfway
+// between the middles of that row and the one before it.
+const ruleAbove = (W: number, y: number, row: number): string => {
+  const ly = (y - 4.5 - row / 2).toFixed(1)
+  return `<line class="ln" x1="${PAD}" y1="${ly}" x2="${W - PAD}" y2="${ly}"/>`
+}
 
 /** What the spend card says: the range's name and totals, today's cost and the range's days. */
 export type Spend = { label: string; totals: Totals; today: number; days: number; isToday: boolean }
@@ -269,15 +275,15 @@ export type Spend = { label: string; totals: Totals; today: number; days: number
 // The spend card: the cost large and green; under it the tokens, sessions and
 // requests on one line (requests, then sessions, left out where narrow); a rule;
 // today, the daily average and the session average, label left and figure right.
-// The range of today has only the session average.
-const SPEND_ROW = 26
+// The range of today has only the session average. A rule between rows.
+const SPEND_ROW = 32
 export const spendSvg = (W: number, s: Spend): string => {
   const t = s.totals
   const right = W - PAD
   const yCost = TITLE_Y + 46
   const yMeta = yCost + 26
   const yRule = yMeta + 18
-  const yRow = yRule + 26
+  const yRow = yRule + 27
   const tokens = fmtTokens(processed(t))
   const extras = [`${fmtCount(t.sessions)} sessions`, `${fmtCount(t.requests)} requests`]
   let shown = extras.length
@@ -312,7 +318,7 @@ export const spendSvg = (W: number, s: Spend): string => {
       rows
         .map(([label, value], i) => {
           const y = yRow + i * SPEND_ROW
-          return text(PAD, y, 13, 's', label) + text(right, y, 13, 't', value, END + SEMI)
+          return (i > 0 ? ruleAbove(W, y, SPEND_ROW) : '') + text(PAD, y, 13, 's', label) + text(right, y, 13, 't', value, END + SEMI)
         })
         .join(''),
   )
@@ -420,8 +426,9 @@ export const chartSvg = (W: number, days: { day: string; tokens: number }[]): st
 // The tokens card: one row per kind, its label left, a bar of its share of the
 // processed tokens, and its figure right, as Mission Control's limit rows. The
 // bars start on one edge, right of the widest label, and end on another, left
-// of the widest figure. The processed total is the title's note.
-const TOKEN_ROW = 28
+// of the widest figure. The processed total is the title's note. A rule
+// between rows.
+const TOKEN_ROW = 32
 const TOKEN_BAR_H = 5
 export const tokensSvg = (W: number, t: Totals): string => {
   const total = processed(t)
@@ -443,6 +450,7 @@ export const tokensSvg = (W: number, t: Totals): string => {
       const by = barTop(y, 13, TOKEN_BAR_H).toFixed(1)
       const fill = total > 0 && v > 0 ? Math.max(TOKEN_BAR_H, (barW * v) / total) : 0
       return (
+        (i > 0 ? ruleAbove(W, y, TOKEN_ROW) : '') +
         text(PAD, y, 13, 's', label) +
         `<rect class="k" x="${barX.toFixed(1)}" y="${by}" width="${barW.toFixed(1)}" height="${TOKEN_BAR_H}" rx="${TOKEN_BAR_H / 2}"/>` +
         (fill ? `<rect class="ml" x="${barX.toFixed(1)}" y="${by}" width="${fill.toFixed(1)}" height="${TOKEN_BAR_H}" rx="${TOKEN_BAR_H / 2}"/>` : '') +
@@ -455,10 +463,10 @@ export const tokensSvg = (W: number, t: Totals): string => {
 
 // The breakdown card, as Mission Control's usage table: the column labels on a
 // line of their own, then one row per model, day or project, its name in the
-// row grey and its tokens, share and cost on the right. No total row: the spend
-// card above has it. Below SHARE_MIN_W the share column is left out, so the
-// names keep some room.
-const TABLE_ROW = 26
+// row grey and its tokens, share and cost on the right, a rule between rows.
+// No total row: the spend card above has it. Below SHARE_MIN_W the share column
+// is left out, so the names keep some room.
+const TABLE_ROW = 32
 const SHARE_MIN_W = 330
 export const tableSvg = (W: number, rows: Row[], column: string, total: number): string => {
   const hasShare = W >= SHARE_MIN_W
@@ -477,6 +485,7 @@ export const tableSvg = (W: number, rows: Row[], column: string, total: number):
     .map((r, i) => {
       const y = yRow + i * TABLE_ROW
       return (
+        (i > 0 ? ruleAbove(W, y, TABLE_ROW) : '') +
         text(PAD, y, 13, 's', fit(r.name, nameW, 13)) +
         text(tokensX, y, 13, 't', fmtTokens(r.tokens), END) +
         (hasShare ? text(shareX, y, 13, 'm', fmtShare(r.tokens, total), END) : '') +
