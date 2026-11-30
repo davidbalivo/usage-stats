@@ -14,7 +14,7 @@ const range = atom({ plugin: 'usage-stats', key: 'range' } as const, '30d')
 const breakdown = atom({ plugin: 'usage-stats', key: 'breakdown' } as const, 'model')
 
 const S = {
-  pane: 'Usage stats',
+  pane: 'Usage Stats',
   refreshIcon: '↻',
   estimate: 'est.',
   reading: 'Reading transcripts',
@@ -184,9 +184,9 @@ const TOP_PADDING = 2
 const FONT = `-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif`
 const STYLE = `<style>
 text{font-family:${FONT};font-variant-numeric:tabular-nums}
-.t{fill:#1F1E1D}.m{fill:#73726D}.a{fill:#D97757}.as{stroke:#D97757}.af{fill:#D97757;fill-opacity:.14}
+.t{fill:#1F1E1D}.m{fill:#73726D}.a{fill:#2E7D52}.as{stroke:#2E7D52}.af{fill:#2E7D52;fill-opacity:.14}
 .ln{stroke:#E8E6DF}.k0{fill:#B9B6AD}.k1{fill:#8F8C84}.k2{fill:#D6D3CA}.k3{fill:#1F1E1D}.tr{fill:#EFEDE6}
-@media (prefers-color-scheme: dark){.t{fill:#ECEBE8}.m{fill:#97968F}.a{fill:#E0896B}.as{stroke:#E0896B}.af{fill:#E0896B;fill-opacity:.16}
+@media (prefers-color-scheme: dark){.t{fill:#ECEBE8}.m{fill:#97968F}.a{fill:#5DBE8A}.as{stroke:#5DBE8A}.af{fill:#5DBE8A;fill-opacity:.16}
 .ln{stroke:#34332F}.k0{fill:#6E6C66}.k1{fill:#4F4E4A}.k2{fill:#8F8D86}.k3{fill:#ECEBE8}.tr{fill:#2A2A28}}
 </style>`
 
@@ -567,7 +567,7 @@ export const register: Register = on => {
             {fmtCost(t.cost)}
           </Text>
           <Text dimColor>{`${fmtCount(t.sessions)} sessions · ${fmtCount(t.requests)} requests`}</Text>
-          <Text color="claude">{`${fmtTokens(processed(t))} tokens`}</Text>
+          <Text color="#2E7D52">{`${fmtTokens(processed(t))} tokens`}</Text>
         </Box>
         <Box flexDirection="column">
           <Text bold>{S.chart}</Text>
